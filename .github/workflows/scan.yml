@@ -1,0 +1,83 @@
+name: Monthly company scan
+
+# Discovers new geospatial companies (Claude + web search), scores/dedups them, and opens a PR with
+# the updated review queue (data/candidates.csv) for the repo owner to accept/reject.
+#
+# Triggers:
+#   * schedule    -- 1st of every month, 06:00 UTC
+#   * workflow_dispatch -- manual run; restricted by GitHub to users with write access (i.e. the owner)
+#
+# Requires repo secret: ANTHROPIC_API_KEY
+
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      max_candidates:
+        description: "Max new candidates to discover"
+        required: false
+        default: "25"
+      model:
+        description: "Anthropic model id (e.g. claude-sonnet-4-6 or claude-haiku-4-5)"
+        required: false
+        default: "claude-sonnet-4-6"
+      max_searches:
+        description: "Max web searches (cost cap)"
+        required: false
+        default: "8"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: company-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install .
+
+      - name: Discover new companies
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python scripts/discover.py \
+            --max "${{ github.event.inputs.max_candidates || '25' }}" \
+            --model "${{ github.event.inputs.model || 'claude-sonnet-4-6' }}" \
+            --searches "${{ github.event.inputs.max_searches || '8' }}"
+
+      - name: Score & dedup candidates
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SCORE_MODEL: ${{ github.event.inputs.model || 'claude-sonnet-4-6' }}
+        run: python scripts/score.py
+
+      - name: Open / update review PR
+        uses: peter-evans/create-pull-request@v6
+        with:
+          add-paths: data/candidates.csv
+          branch: monthly-scan
+          delete-branch: true
+          commit-message: "Monthly scan: new candidate companies"
+          title: "🛰️ Monthly scan: review new candidate companies"
+          body: |
+            Automated monthly scan found new geospatial company candidates.
+
+            **Review `data/candidates.csv`:** set `Status` to `accepted` or `rejected` on each `pending`
+            row (sustainability / agritech entries are scored in `SustainabilityScore`). Rejected rows
+            stay forever as a dedup blocklist so they won't resurface.
+
+            When you merge this PR, the **release** workflow promotes accepted rows into
+            `data/companies.csv` and regenerates the README + `companies.kml` (for the MyMaps refresh).

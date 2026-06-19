@@ -1,9 +1,10 @@
 """
-Converts the companies Google sheet to the markdown formatting of the repository readme.
-Due to the manual process of the information gathering on the companies & complex markdown formatting in the github
-readme, the company data is managed in a Google sheet. This script automatically converts and formats it.
+Converts the company list CSV to the markdown formatting of the repository readme.
 
-Add "--check-urls" to check for broken company website URLs.
+The canonical company data lives in ``data/companies.csv`` (the source of truth for this fork).
+This module exposes reusable formatting helpers (``format_table`` / ``table_to_markdown``) that are
+imported by ``scripts/build_outputs.py`` to regenerate the README, and can also be run directly as a
+CLI to produce ``Output.md`` and optionally check website URLs via ``--check-urls``.
 """
 
 from typing import List
@@ -17,16 +18,36 @@ from dataclasses import dataclass
 import pandas as pd
 from tqdm import tqdm
 
-parser = argparse.ArgumentParser(
-    description="Convert the csv to markdown, optionally check the website urls via --check-urls"
-)
-parser.add_argument(
-    "--check-urls",
-    default=False,
-    action="store_true",
-    help="Check the company website urls.",
-)
-args = parser.parse_args()
+# Default canonical data location and the repo used for in-README anchor links.
+DEFAULT_CSV_PATH = "data/companies.csv"
+DEFAULT_REPO_LINK = "https://github.com/smozwald/awesome-geospatial-companies#"
+
+# Category -> emoji used as the prefix of every "Focus" cell.
+CATEGORY_EMOJI = {
+    "Earth Observation": "🛰️",
+    "GIS / Spatial": "🌎",
+    "Climate": "☁️",
+    "UAV / Aerial": "✈️",
+    "Digital Farming": "🌿",
+    "Webmap / Cartography": "🗺️",
+    "Satellite Operator": "📡",
+}
+
+# Country name (lowercased) -> github flag emoji shortcode, where they differ from the country name.
+COUNTRY_EMOJI = {
+    "china": "cn",
+    "france": "fr",
+    "germany": "de",
+    "italy": "it",
+    "south_korea": "kr",
+    "spain": "es",
+    "turkey": "tr",
+    "uae": "united_arab_emirates",
+    "usa": "us",
+    "russia": "ru",
+    "japan": "jp",
+    "bosnia and herzegovina": "bosnia_herzegovina",
+}
 
 
 @dataclass
@@ -156,18 +177,12 @@ def check_urls(urls: List[str]):
 
 
 def format_table(df):
-    categories = {
-        "Earth Observation": "🛰️",
-        "GIS / Spatial": "🌎",
-        "Climate": "☁️",
-        "UAV / Aerial": "✈️",
-        "Digital Farming": "🌿",
-        "Webmap / Cartography": "🗺️",
-        "Satellite Operator": "📡",
-    }
-    df = df.replace({"Category": categories})
+    df = df.replace({"Category": CATEGORY_EMOJI})
+    # "New" marks recent additions. Treat NaN and empty string alike as "not new" so the helper works
+    # whether the frame came from a raw CSV (NaN) or from common.load_companies (empty string).
     df["Company"] = df.apply(
-        lambda x: f"[{x['Company']}]({x['Website']}){' ❗' if pd.notna(x['New']) else ''}",
+        lambda x: f"[{x['Company']}]({x['Website']})"
+        f"{' ❗' if pd.notna(x['New']) and str(x['New']).strip() else ''}",
         axis=1,
     )
     df["Focus"] = df["Category"] + " " + df["Focus"]
@@ -188,9 +203,11 @@ def format_table(df):
     return df
 
 
-def table_to_markdown(df):
+def table_to_markdown(df, repo_link: str = DEFAULT_REPO_LINK):
     """
     Formatted pandas dataframe to markdown table string as in github Readme.
+
+    ``repo_link`` is the base URL the per-country chapter anchors point at (defaults to this fork).
     """
     chapter_links = ""
     markdown_string = ""
@@ -198,26 +215,11 @@ def table_to_markdown(df):
         df_country = df[df["Country"] == country]
         df_country = df_country.drop(["Country"], axis=1)
 
-        country_emoji = {
-            "china": "cn",
-            "france": "fr",
-            "germany": "de",
-            "italy": "it",
-            "south_korea": "kr",
-            "spain": "es",
-            "turkey": "tr",
-            "uae": "united_arab_emirates",
-            "usa": "us",
-            "russia": "ru",
-            "japan": "jp",
-            "bosnia and herzegovina": "bosnia_herzegovina",
-        }
         flag_emoji = country.lower()
         flag_emoji = flag_emoji.replace(" ", "_")
-        if flag_emoji in list(country_emoji.keys()):
-            flag_emoji = country_emoji[flag_emoji]
+        if flag_emoji in list(COUNTRY_EMOJI.keys()):
+            flag_emoji = COUNTRY_EMOJI[flag_emoji]
 
-        repo_link = "https://github.com/chrieke/awesome-geospatial-companies#"
         chapter_link = f"[:{flag_emoji}: {country}]({repo_link}{flag_emoji}-{country.lower().replace(' ', '-')})"
         chapter_links += f"{chapter_link} - "
 
@@ -240,34 +242,54 @@ def table_to_markdown(df):
     return chapter_links, markdown_string
 
 
-df = pd.read_csv("awesome-geospatial-companies - Companies A-Z.csv")
-print(f"Unique companies: {df['Company'].nunique()}")
-
-df = df.drop(columns=["Notes (ex-name)"])
-df = df.rename(columns={"Unnamed: 1": "New"})
-
-# Check for NaN values (excluding "New" column)
-check_cols = [c for c in df.columns if c != "New"]
-has_na = False
-for column in check_cols:
-    na_mask = df[column].isnull()
-    if na_mask.any():
-        has_na = True
-        na_rows = df.loc[na_mask]
-        print(f"\n⚠ Empty values in column '{column}' ({na_mask.sum()} rows):")
-        for idx, row in na_rows.iterrows():
-            company = row.get("Company", f"row {idx}")
-            print(f"  Row {idx}: {company}")
-if has_na:
-    raise ValueError("Table contains empty values, see details above.")
-
-if args.check_urls:
-    check_urls(urls=df["Website"].values)
-
-df = format_table(df=df)
-df = df[["Company", "Size & City", "Focus", "Country"]]
+def validate_no_empty(df) -> None:
+    """Raise if any required column has empty values (provenance/marker columns may be empty)."""
+    optional = {"New", "Notes", "Source", "QualityScore"}
+    check_cols = [c for c in df.columns if c not in optional]
+    has_na = False
+    for column in check_cols:
+        na_mask = df[column].isnull()
+        if na_mask.any():
+            has_na = True
+            na_rows = df.loc[na_mask]
+            print(f"\n⚠ Empty values in column '{column}' ({na_mask.sum()} rows):")
+            for idx, row in na_rows.iterrows():
+                company = row.get("Company", f"row {idx}")
+                print(f"  Row {idx}: {company}")
+    if has_na:
+        raise ValueError("Table contains empty values, see details above.")
 
 
-chapter_links, markdown_string = table_to_markdown(df)
-with open("Output.md", "w") as text_file:
-    text_file.write(chapter_links + "\n\n" + markdown_string)
+def main():
+    parser = argparse.ArgumentParser(
+        description="Convert the csv to markdown, optionally check the website urls via --check-urls"
+    )
+    parser.add_argument(
+        "--csv", default=DEFAULT_CSV_PATH, help="Path to the company list CSV."
+    )
+    parser.add_argument(
+        "--check-urls",
+        default=False,
+        action="store_true",
+        help="Check the company website urls.",
+    )
+    args = parser.parse_args()
+
+    df = pd.read_csv(args.csv)
+    print(f"Unique companies: {df['Company'].nunique()}")
+
+    validate_no_empty(df)
+
+    if args.check_urls:
+        check_urls(urls=df["Website"].values)
+
+    df = format_table(df=df)
+    df = df[["Company", "Size & City", "Focus", "Country"]]
+
+    chapter_links, markdown_string = table_to_markdown(df)
+    with open("Output.md", "w") as text_file:
+        text_file.write(chapter_links + "\n\n" + markdown_string)
+
+
+if __name__ == "__main__":
+    main()

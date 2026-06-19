@@ -2,12 +2,13 @@ If you can add a company or improve a description please contribute!
 
 ### Where to add suggestions
 
-Please comment in the 
-Google [sheet](https://docs.google.com/spreadsheets/d/1oBwZ7hq68nXnRV7wuM3-Aae9uRDyjnIOIEQXgQZAoBQ/edit#gid=0),
-or open a [github issue](https://github.com/chrieke/geospatial-companies/issues), 
-or message me via [Twitter](https://twitter.com/chrieke) or [email](https://chrieke.github.io).  
-*The markdown text formatting in the repository readme makes PR contributions a bit difficult. The source of truth is the 
-Google sheet, from which the readme is automatically generated with the correct formatting.*
+The **source of truth is [`data/companies.csv`](data/companies.csv)** — edit that file and open a PR,
+or open a [github issue](https://github.com/smozwald/awesome-geospatial-companies/issues).  
+*Do not edit the company tables in the README directly — they are auto-generated from the CSV (between
+the `<!-- COMPANIES:START -->` / `<!-- COMPANIES:END -->` markers) by `scripts/build_outputs.py`.*
+
+This fork also discovers and scores new companies automatically each month — see
+[AUTOMATION.md](AUTOMATION.md) for how the pipeline and review queue work.
 
 ### What information to include
  

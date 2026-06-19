@@ -1,0 +1,56 @@
+name: Promote & rebuild
+
+# After the owner edits candidate statuses (merging the scan PR, or editing data/*.csv directly), this
+# promotes accepted candidates into data/companies.csv and regenerates README.md + companies.kml +
+# companies.geojson, committing the result.
+#
+# Commits are made with the default GITHUB_TOKEN, which by design does NOT re-trigger workflows, so
+# there is no infinite loop even though this workflow writes to data/companies.csv.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - data/companies.csv
+      - data/candidates.csv
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: company-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies (no ML deps needed for promote/build)
+        run: pip install "pandas>=2.0.3" "requests>=2.32.4" "tabulate>=0.9.0" "tqdm>=4.67.3"
+
+      - name: Promote accepted candidates
+        run: python scripts/promote.py
+
+      - name: Rebuild README, KML, GeoJSON
+        run: python scripts/build_outputs.py --maps
+
+      - name: Commit regenerated outputs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add README.md companies.kml companies.geojson \
+            data/companies.csv data/candidates.csv data/geocode_cache.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Promote accepted candidates & rebuild outputs [skip ci]"
+            git push
+          fi

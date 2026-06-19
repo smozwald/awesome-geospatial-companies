@@ -3,3 +3,8 @@ Output.md
 awesome-geospatial-companies - Companies A-Z.csv
 *key*
 *gpt*
+# Transient hand-off file between discover.py and score.py
+raw_candidates.json
+# Python
+__pycache__/
+*.pyc

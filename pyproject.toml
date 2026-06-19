@@ -8,6 +8,10 @@ dependencies = [
     "requests>=2.32.4",
     "tabulate>=0.9.0",
     "tqdm>=4.67.3",
+    # Automated discovery + scoring pipeline (scripts/discover.py, scripts/score.py)
+    "anthropic>=0.40.0",
+    "sentence-transformers>=2.2.2",
+    "numpy>=1.24.0",
 ]
 
 [build-system]
