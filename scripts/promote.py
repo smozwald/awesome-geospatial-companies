@@ -46,6 +46,7 @@ def candidate_to_company(row: pd.Series) -> dict:
         "Notes": "",
         "Source": common.SOURCE_FORK,
         "QualityScore": str(row.get("QualityScore", "")).strip(),
+        "Type": (str(row.get("EntityType", "")).strip() or common.TYPE_COMPANY),
     }
 
 

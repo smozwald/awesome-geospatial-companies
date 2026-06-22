@@ -78,11 +78,12 @@ SOURCES = [
     "LinkedIn geospatial funding / hiring announcements",
 ]
 
-# Non-commercial entities we never want on this list.
-EXCLUDE_ENTITIES = (
-    "Do NOT include non-commercial entities: city councils, municipalities, government agencies, "
-    "national mapping agencies, universities, research institutes, or NGOs. Only include commercial "
-    "companies."
+# The list covers potential employers & industry hotspots: commercial companies, plus notable research
+# institutes and significant public-sector bodies. Trivial local councils that merely use GIS are out.
+INCLUDE_ENTITIES = (
+    "Include commercial companies, notable research institutes (university EO/GIS labs, national research "
+    "centres) and significant public-sector geospatial bodies (national/regional mapping agencies, space "
+    "agencies, EO/ocean services). Do NOT include generic local/city councils that merely use GIS."
 )
 
 # Shared on-disk hand-off file between discover.py and score.py.
@@ -153,10 +154,10 @@ def build_prompt(known: List[str], max_results: int, mode: str = "broad", region
 
     return f"""You are helping maintain an "awesome geospatial companies" list. {task}
 
-{region_line}Prioritise companies working on SUSTAINABILITY, AGRITECH, and EARTH-OBSERVATION-FOR-CLIMATE, \
+{region_line}Prioritise organisations working on SUSTAINABILITY, AGRITECH, and EARTH-OBSERVATION-FOR-CLIMATE, \
 but still cover the full range of these {len(common.CATEGORIES)} categories: {categories}.
 
-{EXCLUDE_ENTITIES}
+{INCLUDE_ENTITIES}
 
 EXCLUDE any company already in this known set (do not re-suggest these):
 {known_block}

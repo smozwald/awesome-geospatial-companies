@@ -46,11 +46,19 @@ COMPANY_COLUMNS = [
     "Notes",
     "Source",
     "QualityScore",
+    "Type",
 ]
 
 # Provenance values for the Source column.
 SOURCE_ORIGINAL = "original"
 SOURCE_FORK = "fork"
+
+# Entity Type values (the list now includes research institutes & public-sector bodies, not just firms).
+TYPE_COMPANY = "company"
+TYPE_RESEARCH = "research"
+TYPE_PUBLIC = "public_sector"
+# README marker per non-company type (company has none).
+TYPE_MARKER = {TYPE_RESEARCH: "🎓", TYPE_PUBLIC: "🏛️"}
 
 # The 7 valid categories (must match conversion.CATEGORY_EMOJI keys).
 CATEGORIES = [
@@ -76,6 +84,7 @@ CANDIDATE_COLUMNS = [
     "ProposedCity",
     "ProposedAddress",
     "ProposedOfficeSize",
+    "EntityType",
     "GeoConfidence",
     "SustainabilityScore",
     "QualityScore",

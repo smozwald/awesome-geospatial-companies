@@ -180,11 +180,15 @@ def format_table(df):
     df = df.replace({"Category": CATEGORY_EMOJI})
     # "New" marks recent additions. Treat NaN and empty string alike as "not new" so the helper works
     # whether the frame came from a raw CSV (NaN) or from common.load_companies (empty string).
-    df["Company"] = df.apply(
-        lambda x: f"[{x['Company']}]({x['Website']})"
-        f"{' ❗' if pd.notna(x['New']) and str(x['New']).strip() else ''}",
-        axis=1,
-    )
+    # Research / public-sector entities get a 🎓 / 🏛️ marker after the name.
+    type_marker = {"research": " 🎓", "public_sector": " 🏛️"}
+
+    def _company_cell(x):
+        new = " ❗" if pd.notna(x["New"]) and str(x["New"]).strip() else ""
+        tmark = type_marker.get(str(x.get("Type", "") or "").strip(), "")
+        return f"[{x['Company']}]({x['Website']}){new}{tmark}"
+
+    df["Company"] = df.apply(_company_cell, axis=1)
     df["Focus"] = df["Category"] + " " + df["Focus"]
 
     gmaps_url = "https://www.google.com/maps/search/"
@@ -244,7 +248,7 @@ def table_to_markdown(df, repo_link: str = DEFAULT_REPO_LINK):
 
 def validate_no_empty(df) -> None:
     """Raise if any required column has empty values (provenance/marker columns may be empty)."""
-    optional = {"New", "Notes", "Source", "QualityScore"}
+    optional = {"New", "Notes", "Source", "QualityScore", "Type"}
     check_cols = [c for c in df.columns if c not in optional]
     has_na = False
     for column in check_cols:

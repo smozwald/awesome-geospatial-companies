@@ -121,6 +121,7 @@ def parse_readme(readme_path: str) -> pd.DataFrame:
                         "Notes": "",
                         "Source": common.SOURCE_ORIGINAL,
                         "QualityScore": "",
+                        "Type": common.TYPE_COMPANY,
                     }
                 )
 

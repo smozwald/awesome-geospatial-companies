@@ -38,16 +38,17 @@ Every company in `data/companies.csv` carries two provenance columns:
 | Column | Meaning |
 |---|---|
 | `Source` | `original` = bootstrapped from the upstream list; `fork` = discovered & added by this fork's pipeline. |
-| `QualityScore` | The 0–1 score from the scoring step. Set for `fork` companies; blank for `original` ones. |
+| `QualityScore` | The 0–1 score from the scoring step. Set for `fork` entries; blank for `original` ones. |
+| `Type` | `company` (commercial firm), `research` (🎓 institute/lab) or `public_sector` (🏛️ agency/body). Non-`company` entries are marked in the README. |
 
 **How a candidate is scored.** `scripts/score.py` sends each discovered company to Claude, which returns
 a structured assessment:
 
 - `is_geospatial` + `confidence` — is it genuinely a geospatial / EO / GIS / mapping / aerial / satellite
   / digital-farming company?
-- `entity_type` — `company` (wanted) vs `public_sector` / `research` / `other`. Anything not a
-  commercial company is rejected (so city councils, national mapping agencies, universities and
-  intergovernmental bodies never make the list).
+- `entity_type` — `company`, `research` or `public_sector` are all kept (the list covers potential
+  employers & industry hotspots); only `other` is rejected. Generic local councils that merely *use*
+  GIS score low on quality and drop out that way, rather than via a hard filter.
 - `category` (one of the 7), proposed `focus`, office size, country/city/address.
 - `SustainabilityScore` (0–1) — how sustainability / agritech / climate focused (the repo's emphasis).
 - **`QualityScore` (0–1)** — overall notability / fit for the list, judged from funding, traction,

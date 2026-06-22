@@ -86,8 +86,9 @@ def _score_tool() -> Dict[str, Any]:
                 "entity_type": {
                     "type": "string",
                     "enum": ["company", "public_sector", "research", "other"],
-                    "description": "company = commercial firm (wanted); public_sector = council/gov/agency; "
-                    "research = university/institute; other = anything else. Only 'company' is wanted.",
+                    "description": "company = commercial firm; public_sector = mapping/space agency or "
+                    "significant public body; research = university/institute; other = anything else. "
+                    "company, public_sector and research are all wanted; 'other' is not.",
                 },
                 "category": {
                     "type": "string",
@@ -141,13 +142,14 @@ def _existing_corpus(companies: pd.DataFrame, candidates: pd.DataFrame) -> tuple
 # ---------------------------------------------------------------------------
 def _score_prompt(cand: Dict[str, str]) -> str:
     return (
-        "Assess the following company for an 'awesome geospatial companies' list of COMMERCIAL "
-        "companies. Use only the information given (do not search). Be conservative:\n"
+        "Assess the following organisation for an 'awesome geospatial' list of potential employers & "
+        "industry hotspots (commercial companies, plus notable research institutes and public-sector "
+        "bodies). Use only the information given (do not search). Be conservative:\n"
         "- If it is not clearly a geospatial / Earth-observation / GIS / mapping / aerial / satellite / "
         "digital-farming organisation, set is_geospatial=false with low confidence.\n"
-        "- Set entity_type to 'public_sector' for city councils / municipalities / government agencies / "
-        "national mapping agencies, 'research' for universities / research institutes, else 'company'. "
-        "Only entity_type='company' belongs on the list.\n\n"
+        "- Set entity_type: 'public_sector' for mapping/space agencies or significant public bodies, "
+        "'research' for universities / research institutes, 'company' for commercial firms, else 'other'. "
+        "Score a generic local council that merely uses GIS low on quality_score.\n\n"
         f"Name: {cand.get('name', '')}\n"
         f"Website: {cand.get('website', '')}\n"
         f"Description: {cand.get('one_line', '')}\n"
@@ -237,6 +239,7 @@ def _apply_score(row: Dict[str, str], scored: Dict[str, Any]) -> Dict[str, str]:
             "ProposedCity": str(scored.get("city", "") or "").strip(),
             "ProposedAddress": str(scored.get("address", "") or "").strip(),
             "ProposedOfficeSize": office,
+            "EntityType": entity_type,
             "GeoConfidence": f"{confidence:.2f}",
             "SustainabilityScore": f"{_coerce_float(scored.get('sustainability_score')):.2f}",
             "QualityScore": f"{_coerce_float(scored.get('quality_score')):.2f}",
@@ -244,8 +247,10 @@ def _apply_score(row: Dict[str, str], scored: Dict[str, Any]) -> Dict[str, str]:
         }
     )
 
-    if entity_type != "company":
-        status, note = common.STATUS_REJECTED, f"Rejected: non-commercial entity ({entity_type})"
+    # The list now includes companies, research institutes and public-sector bodies — only "other"
+    # (and non-geospatial / low-quality) entities are rejected.
+    if entity_type not in (common.TYPE_COMPANY, common.TYPE_RESEARCH, common.TYPE_PUBLIC):
+        status, note = common.STATUS_REJECTED, f"Rejected: not a relevant entity ({entity_type})"
     elif (not is_geo) or confidence < GEO_CONFIDENCE_FLOOR:
         status, note = common.STATUS_REJECTED, "Rejected: not clearly geospatial (confidence %.2f)" % confidence
     elif quality >= AUTO_ACCEPT_QUALITY:
